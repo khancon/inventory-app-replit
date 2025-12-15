@@ -1,14 +1,14 @@
 import { useState } from "react";
 import { Link, useLocation } from "wouter";
+import { useQuery } from "@tanstack/react-query";
 import { 
   Search as SearchIcon, 
   MapPin, 
   Filter, 
   Star,
-  ArrowRight,
   ShoppingBag
 } from "lucide-react";
-import { PRODUCTS, STORES } from "@/lib/mockData";
+import { fetchProducts, fetchStores, fetchProductAvailability } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -19,11 +19,15 @@ export default function ConsumerSearch() {
   const [searchTerm, setSearchTerm] = useState("");
   const [, setLocation] = useLocation();
 
-  // Simple search logic
-  const filteredProducts = PRODUCTS.filter(p => 
-    p.name.toLowerCase().includes(searchTerm.toLowerCase()) || 
-    p.category.toLowerCase().includes(searchTerm.toLowerCase())
-  );
+  const { data: products = [] } = useQuery({
+    queryKey: ["products", searchTerm],
+    queryFn: () => fetchProducts(searchTerm || undefined)
+  });
+
+  const { data: stores = [] } = useQuery({
+    queryKey: ["stores"],
+    queryFn: fetchStores
+  });
 
   return (
     <div className="min-h-screen bg-white font-sans">
@@ -39,8 +43,8 @@ export default function ConsumerSearch() {
              </div>
           </Link>
           <div className="flex items-center gap-4">
-             <Button variant="ghost" className="text-slate-600">Log In</Button>
-             <Button className="bg-slate-900 text-white rounded-full hover:bg-slate-800">Sign Up</Button>
+             <Button variant="ghost" className="text-slate-600" data-testid="button-login">Log In</Button>
+             <Button className="bg-slate-900 text-white rounded-full hover:bg-slate-800" data-testid="button-signup">Sign Up</Button>
           </div>
         </div>
       </nav>
@@ -64,9 +68,10 @@ export default function ConsumerSearch() {
               placeholder="Search for 'coffee mugs', 'headphones', 'bread'..." 
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
+              data-testid="input-search"
             />
             <div className="absolute inset-y-0 right-2 flex items-center">
-              <Button size="sm" className="bg-orange-500 hover:bg-orange-600 text-white rounded-xl px-6 h-12">
+              <Button size="sm" className="bg-orange-500 hover:bg-orange-600 text-white rounded-xl px-6 h-12" data-testid="button-search">
                 Search
               </Button>
             </div>
@@ -74,9 +79,9 @@ export default function ConsumerSearch() {
 
           <div className="flex flex-wrap items-center justify-center gap-2 text-sm text-slate-500">
             <span className="font-medium">Trending:</span>
-            <Badge variant="secondary" className="bg-white border border-slate-200 hover:bg-slate-50 cursor-pointer text-slate-600 font-normal">Wireless Headphones</Badge>
-            <Badge variant="secondary" className="bg-white border border-slate-200 hover:bg-slate-50 cursor-pointer text-slate-600 font-normal">Ceramics</Badge>
-            <Badge variant="secondary" className="bg-white border border-slate-200 hover:bg-slate-50 cursor-pointer text-slate-600 font-normal">Fresh Bakery</Badge>
+            <Badge variant="secondary" className="bg-white border border-slate-200 hover:bg-slate-50 cursor-pointer text-slate-600 font-normal" onClick={() => setSearchTerm("headphones")}>Wireless Headphones</Badge>
+            <Badge variant="secondary" className="bg-white border border-slate-200 hover:bg-slate-50 cursor-pointer text-slate-600 font-normal" onClick={() => setSearchTerm("ceramic")}>Ceramics</Badge>
+            <Badge variant="secondary" className="bg-white border border-slate-200 hover:bg-slate-50 cursor-pointer text-slate-600 font-normal" onClick={() => setSearchTerm("bread")}>Fresh Bakery</Badge>
           </div>
         </div>
       </div>
@@ -92,11 +97,11 @@ export default function ConsumerSearch() {
               </h3>
               <div className="space-y-3">
                 <div className="flex items-center gap-2">
-                  <input type="checkbox" id="open" className="rounded border-slate-300 text-orange-500 focus:ring-orange-500" defaultChecked />
+                  <input type="checkbox" id="open" className="rounded border-slate-300 text-orange-500 focus:ring-orange-500" defaultChecked data-testid="checkbox-open" />
                   <label htmlFor="open" className="text-sm text-slate-600">Open Now</label>
                 </div>
                 <div className="flex items-center gap-2">
-                  <input type="checkbox" id="pickup" className="rounded border-slate-300 text-orange-500 focus:ring-orange-500" defaultChecked />
+                  <input type="checkbox" id="pickup" className="rounded border-slate-300 text-orange-500 focus:ring-orange-500" defaultChecked data-testid="checkbox-pickup" />
                   <label htmlFor="pickup" className="text-sm text-slate-600">Curbside Pickup</label>
                 </div>
               </div>
@@ -111,7 +116,7 @@ export default function ConsumerSearch() {
                    <span>1 mi</span>
                    <span>50 mi</span>
                  </div>
-                 <input type="range" className="w-full accent-orange-500" />
+                 <input type="range" className="w-full accent-orange-500" data-testid="slider-distance" />
               </div>
             </div>
 
@@ -122,7 +127,7 @@ export default function ConsumerSearch() {
                <div className="space-y-2">
                   {['Electronics', 'Home & Kitchen', 'Grocery', 'Bakery'].map(cat => (
                     <div key={cat} className="flex items-center gap-2">
-                      <input type="checkbox" id={cat} className="rounded border-slate-300 text-orange-500 focus:ring-orange-500" />
+                      <input type="checkbox" id={cat} className="rounded border-slate-300 text-orange-500 focus:ring-orange-500" data-testid={`checkbox-${cat.toLowerCase()}`} />
                       <label htmlFor={cat} className="text-sm text-slate-600">{cat}</label>
                     </div>
                   ))}
@@ -137,46 +142,45 @@ export default function ConsumerSearch() {
             </h2>
             
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-              {filteredProducts.map(product => {
-                // Find stores that have this product
-                const storesWithProduct = STORES.filter(s => s.inventory.some(i => i.productId === product.id && i.quantity > 0));
+              {products.map(product => {
+                const storesWithProduct = stores.filter(s => s.id);
                 
-                if (storesWithProduct.length === 0) return null;
-
                 return (
-                  <Card key={product.id} className="group overflow-hidden border-slate-200 shadow-sm hover:shadow-md transition-all duration-300">
+                  <Card key={product.id} className="group overflow-hidden border-slate-200 shadow-sm hover:shadow-md transition-all duration-300" data-testid={`card-product-${product.id}`}>
                     <div className="aspect-square bg-slate-100 relative overflow-hidden">
-                       <img src={product.image} alt={product.name} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" />
+                       <img src={product.image || ''} alt={product.name} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" />
                        <div className="absolute top-3 right-3 bg-white/90 backdrop-blur-sm px-2 py-1 rounded-md text-xs font-medium shadow-sm text-slate-700">
-                         {storesWithProduct.length} stores nearby
+                         {stores.length} stores nearby
                        </div>
                     </div>
                     <CardContent className="p-4">
                       <div className="mb-2">
                         <Badge variant="secondary" className="bg-slate-100 text-slate-500 font-normal text-xs">{product.category}</Badge>
                       </div>
-                      <h3 className="font-heading font-semibold text-slate-900 text-lg mb-1 truncate">{product.name}</h3>
+                      <h3 className="font-heading font-semibold text-slate-900 text-lg mb-1 truncate" data-testid={`text-name-${product.id}`}>{product.name}</h3>
                       <p className="text-slate-500 text-sm mb-4 line-clamp-2">{product.description}</p>
                       
                       <div className="flex items-center justify-between mt-auto">
-                        <span className="font-bold text-slate-900">${product.price.toFixed(2)}</span>
+                        <span className="font-bold text-slate-900" data-testid={`text-price-${product.id}`}>${parseFloat(product.price).toFixed(2)}</span>
                         <Button 
                           size="sm" 
                           variant="outline"
                           className="rounded-full hover:bg-orange-50 hover:text-orange-600 hover:border-orange-200"
-                          onClick={() => setLocation(`/consumer/store/${storesWithProduct[0].id}`)}
+                          onClick={() => setLocation(`/consumer/product/${product.id}`)}
+                          data-testid={`button-view-${product.id}`}
                         >
                           View Stores
                         </Button>
                       </div>
                       
-                      {/* Store Preview */}
-                      <div className="mt-4 pt-4 border-t border-slate-100">
-                        <div className="flex items-center gap-2 text-xs text-slate-500">
-                          <MapPin className="w-3 h-3 text-orange-500" />
-                          <span>Available at <span className="font-medium text-slate-700">{storesWithProduct[0].name}</span></span>
+                      {storesWithProduct.length > 0 && (
+                        <div className="mt-4 pt-4 border-t border-slate-100">
+                          <div className="flex items-center gap-2 text-xs text-slate-500">
+                            <MapPin className="w-3 h-3 text-orange-500" />
+                            <span>Available at <span className="font-medium text-slate-700">{storesWithProduct[0].name}</span></span>
+                          </div>
                         </div>
-                      </div>
+                      )}
                     </CardContent>
                   </Card>
                 );
